@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MiMo Code Review — AI-Powered Code Analysis</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#09090b;--bg2:#0f1011;--bg3:#18181b;--bg4:#27272a;
+      --fg:#fafafa;--fg2:#a1a1aa;--fg3:#71717a;
+      --accent:#8b5cf6;--accent2:#7c3aed;--accent-glow:rgba(139,92,246,.15);
+      --green:#22c55e;--blue:#3b82f6;--orange:#f59e0b;--red:#ef4444;--cyan:#06b6d4;
+      --border:rgba(255,255,255,.06);--border2:rgba(255,255,255,.12);
+      --sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;
+    }
+    body{font-family:var(--sans);background:var(--bg);color:var(--fg);line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-direction:column}
+
+    nav{position:sticky;top:0;z-index:50;background:rgba(9,9,11,.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:0 24px;height:52px;display:flex;align-items:center;justify-content:space-between}
+    nav .logo{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+    nav .logo span{color:var(--accent)}
+
+    .banner{background:linear-gradient(90deg,rgba(139,92,246,.08),rgba(59,130,246,.08));border-bottom:1px solid var(--border);padding:10px 24px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg2)}
+    .banner .dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+    .app{display:flex;flex:1;overflow:hidden}
+
+    /* Sidebar */
+    .sidebar{width:260px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+    .sidebar-header{padding:14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+    .sidebar-header h3{font-size:13px;font-weight:600}
+    .file-list{flex:1;overflow-y:auto;padding:8px}
+    .file-item{padding:8px 10px;border-radius:6px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--fg2);transition:all .15s;font-family:var(--mono)}
+    .file-item:hover{background:var(--bg3);color:var(--fg)}
+    .file-item.active{background:var(--accent-glow);color:var(--accent);border:1px solid rgba(139,92,246,.2)}
+    .file-item .file-icon{font-size:14px}
+    .file-item .file-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .file-item .file-badge{font-size:10px;padding:1px 6px;border-radius:3px;background:var(--bg4);color:var(--fg3)}
+
+    /* Drop Zone */
+    .drop-zone{margin:8px;padding:20px;border:2px dashed var(--border2);border-radius:8px;text-align:center;color:var(--fg3);font-size:12px;cursor:pointer;transition:all .2s}
+    .drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);color:var(--accent);background:var(--accent-glow)}
+    .drop-zone input{display:none}
+
+    /* Main */
+    .main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+    /* Toolbar */
+    .toolbar{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .btn{padding:7px 14px;border-radius:7px;font-size:12px;font-weight:500;cursor:pointer;transition:all .15s;border:1px solid var(--border);background:var(--bg3);color:var(--fg);font-family:var(--sans);display:inline-flex;align-items:center;gap:5px}
+    .btn:hover{border-color:var(--border2);background:var(--bg4)}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    .btn-primary:hover{background:var(--accent2)}
+    .btn-sm{padding:4px 10px;font-size:11px}
+    .review-type{display:flex;gap:2px;background:var(--bg);border-radius:8px;padding:2px;border:1px solid var(--border)}
+    .review-type button{padding:5px 12px;border-radius:6px;font-size:11px;font-weight:500;cursor:pointer;border:none;background:none;color:var(--fg3);transition:all .15s}
+    .review-type button.active{background:var(--bg3);color:var(--fg)}
+    .spacer{flex:1}
+
+    /* Content Area */
+    .content{flex:1;display:flex;overflow:hidden}
+
+    /* Code Panel */
+    .code-panel{flex:1;display:flex;flex-direction:column;border-right:1px solid var(--border)}
+    .code-panel-header{padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--fg3);display:flex;align-items:center;gap:8px}
+    .code-area{flex:1;overflow:auto;background:var(--bg)}
+    .code-area textarea{width:100%;height:100%;background:transparent;border:none;padding:14px;color:var(--fg);font-family:var(--mono);font-size:13px;line-height:1.6;resize:none;outline:none;tab-size:2}
+
+    /* Results Panel */
+    .results-panel{width:480px;display:flex;flex-direction:column;overflow:hidden}
+    .results-header{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+    .results-header h3{font-size:13px;font-weight:600}
+    .results-tabs{display:flex;gap:2px;margin-left:auto}
+    .results-tab{padding:4px 10px;border-radius:5px;font-size:11px;cursor:pointer;border:none;background:none;color:var(--fg3);font-weight:500}
+    .results-tab.active{background:var(--bg3);color:var(--fg)}
+    .results-body{flex:1;overflow-y:auto;padding:14px}
+
+    /* Score */
+    .score-ring{width:80px;height:80px;margin:0 auto 12px}
+    .score-ring svg{transform:rotate(-90deg)}
+    .score-ring circle{fill:none;stroke-width:6}
+    .score-ring .bg{stroke:var(--bg4)}
+    .score-ring .fg{stroke:var(--green);stroke-linecap:round;transition:stroke-dashoffset .8s}
+    .score-label{text-align:center;font-size:24px;font-weight:700;font-family:var(--mono);margin-top:-55px;position:relative}
+
+    /* Issues */
+    .issue{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px}
+    .issue-header{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+    .severity{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;text-transform:uppercase}
+    .severity.critical{background:rgba(239,68,68,.15);color:var(--red)}
+    .severity.warning{background:rgba(245,158,11,.15);color:var(--orange)}
+    .severity.info{background:rgba(59,130,246,.15);color:var(--blue)}
+    .issue-line{font-size:11px;font-family:var(--mono);color:var(--fg3)}
+    .issue-text{font-size:13px;color:var(--fg2);line-height:1.6}
+    .issue-fix{margin-top:8px;padding:8px;background:var(--bg);border-radius:6px;font-size:12px;font-family:var(--mono);color:var(--green);white-space:pre-wrap}
+
+    /* Stats Bar */
+    .stats-bar{padding:8px 14px;border-top:1px solid var(--border);display:flex;gap:16px;font-size:11px;color:var(--fg3);font-family:var(--mono)}
+
+    /* Progress */
+    .progress{height:3px;background:var(--bg4)}
+    .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--blue));transition:width .3s;width:0}
+
+    /* Review history */
+    .history-item{padding:10px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s}
+    .history-item:hover{background:var(--bg3)}
+    .history-item .h-title{font-size:13px;font-weight:500}
+    .history-item .h-meta{font-size:11px;color:var(--fg3);margin-top:2px}
+
+    .markdown-body{font-size:13px;line-height:1.7;color:var(--fg2)}
+    .markdown-body h1,.markdown-body h2,.markdown-body h3{color:var(--fg);margin:16px 0 8px}
+    .markdown-body code{font-family:var(--mono);background:var(--bg);padding:2px 6px;border-radius:4px;font-size:12px}
+    .markdown-body pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;overflow-x:auto}
+    .markdown-body pre code{background:none;padding:0}
+    .markdown-body ul,.markdown-body ol{padding-left:20px}
+    .markdown-body li{margin-bottom:4px}
+
+    .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    @media(max-width:900px){.sidebar{display:none}.results-panel{width:100%}}
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="logo"><span>◆</span> MiMo Code Review</div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span style="font-size:12px;color:var(--fg3)" id="status-text">Ready</span>
+  </div>
+</nav>
+
+<div class="banner">
+  <div class="dot"></div>
+  Built with <strong style="margin:0 3px">MiMo API</strong> — Multi-file AI code review with security, performance & style analysis
+</div>
+
+<div class="app">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <h3>📁 Files</h3>
+      <button class="btn btn-sm" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="file-list" id="file-list">
+      <div class="file-item active" data-idx="0" onclick="selectFile(0)">
+        <span class="file-icon">📄</span>
+        <span class="file-name">untitled.js</span>
+        <span class="file-badge">JS</span>
+      </div>
+    </div>
+    <div class="drop-zone" id="drop-zone">
+      📂 Drop files here or click to upload<br><small>Supports .js .ts .py .go .rs .java .cpp</small>
+      <input type="file" id="file-input" multiple accept=".js,.ts,.py,.go,.rs,.java,.cpp,.jsx,.tsx,.css,.html,.json,.yaml,.yml,.md,.sql,.sh">
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="progress"><div class="progress-fill" id="progress-fill"></div></div>
+
+    <div class="toolbar">
+      <div class="review-type">
+        <button class="active" data-type="full" onclick="setReviewType(this)">Full Review</button>
+        <button data-type="security" onclick="setReviewType(this)">🔒 Security</button>
+        <button data-type="performance" onclick="setReviewType(this)">⚡ Performance</button>
+        <button data-type="style" onclick="setReviewType(this)">🎨 Style</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" onclick="reviewCurrent()">▶ Review Current File</button>
+      <button class="btn btn-primary" onclick="reviewAll()">⚡ Review All Files</button>
+      <button class="btn btn-sm" onclick="exportReport()">📥 Export</button>
+    </div>
+
+    <div class="content">
+      <div class="code-panel">
+        <div class="code-panel-header">
+          <span id="current-file-name">untitled.js</span>
+          <span id="current-lang" class="file-badge" style="font-size:10px">JavaScript</span>
+        </div>
+        <div class="code-area">
+          <textarea id="code-input" placeholder="Paste your code here, or drag & drop files in the sidebar...&#10;&#10;Supported: JavaScript, TypeScript, Python, Go, Rust, Java, C++" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="results-panel">
+        <div class="results-header">
+          <h3>Results</h3>
+          <div class="results-tabs">
+            <button class="results-tab active" onclick="showResultTab('issues')">Issues</button>
+            <button class="results-tab" onclick="showResultTab('report')">Report</button>
+            <button class="results-tab" onclick="showResultTab('history')">History</button>
+          </div>
+        </div>
+        <div class="results-body">
+          <div id="tab-issues">
+            <div style="text-align:center;padding:40px;color:var(--fg3);font-size:13px">
+              Paste code and click <strong>Review</strong> to get AI-powered analysis.
+            </div>
+          </div>
+          <div id="tab-report" style="display:none">
+            <div class="markdown-body" id="report-content">No report yet.</div>
+          </div>
+          <div id="tab-history" style="display:none">
+            <div id="history-list"></div>
+          </div>
+        </div>
+        <div class="stats-bar">
+          <span id="stat-files">0 files</span>
+          <span id="stat-issues">0 issues</span>
+          <span id="stat-calls">0 API calls</span>
+          <span id="stat-tokens">0 tokens</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+const HIST_KEY = 'mimo_review_history';
+let files = [{ name: 'untitled.js', content: '', lang: 'javascript' }];
+let activeFile = 0;
+let reviewType = 'full';
+let history = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+let totalCalls = 0, totalTokens = 0;
+
+const LANG_MAP = { js:'javascript', jsx:'javascript', ts:'typescript', tsx:'typescript', py:'python', go:'go', rs:'rust', java:'java', cpp:'cpp', c:'cpp', h:'cpp', css:'css', html:'html', json:'json', yaml:'yaml', yml:'yaml', md:'markdown', sql:'sql', sh:'bash' };
+
+// ── File Management ──
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+function handleFiles(fileList) {
+  for (const f of fileList) {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const ext = f.name.split('.').pop().toLowerCase();
+      files.push({ name: f.name, content: ev.target.result, lang: LANG_MAP[ext] || 'text' });
+      renderFileList();
+      selectFile(files.length - 1);
+    };
+    reader.readAsText(f);
+  }
+}
+
+function renderFileList() {
+  document.getElementById('file-list').innerHTML = files.map((f, i) => `
+    <div class="file-item ${i === activeFile ? 'active' : ''}" onclick="selectFile(${i})">
+      <span class="file-icon">📄</span>
+      <span class="file-name">${f.name}</span>
+      <span class="file-badge">${f.lang}</span>
+    </div>
+  `).join('');
+}
+
+function selectFile(idx) {
+  files[activeFile].content = document.getElementById('code-input').value;
+  activeFile = idx;
+  document.getElementById('code-input').value = files[idx].content;
+  document.getElementById('current-file-name').textContent = files[idx].name;
+  document.getElementById('current-lang').textContent = files[idx].lang;
+  renderFileList();
+}
+
+function clearAll() {
+  files = [{ name: 'untitled.js', content: '', lang: 'javascript' }];
+  activeFile = 0;
+  document.getElementById('code-input').value = '';
+  renderFileList();
+  selectFile(0);
+}
+
+// Auto-detect language from content
+function detectLang(code) {
+  if (code.includes('def ') && code.includes(':')) return 'python';
+  if (code.includes('func ') && code.includes('{')) return 'go';
+  if (code.includes('fn ') && code.includes('->')) return 'rust';
+  if (code.includes('import React') || code.includes('useState')) return 'javascript';
+  if (code.includes('interface ') || code.includes(': string')) return 'typescript';
+  return 'javascript';
+}
+
+// ── Review Type ──
+function setReviewType(btn) {
+  document.querySelectorAll('.review-type button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  reviewType = btn.dataset.type;
+}
+
+// ── Result Tabs ──
+function showResultTab(name) {
+  document.querySelectorAll('.results-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('#tab-issues,#tab-report,#tab-history').forEach(p => p.style.display = 'none');
+  event.target.classList.add('active');
+  document.getElementById('tab-' + name).style.display = 'block';
+  if (name === 'history') renderHistory();
+}
+
+// ── API ──
+async function callMiMo(messages, maxTokens = 4096) {
+  const res = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, model: 'mimo-v2.5-pro', max_completion_tokens: maxTokens }),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  const usage = data.usage || {};
+  totalCalls++;
+  totalTokens += (usage.total_tokens || 0);
+  document.getElementById('stat-calls').textContent = totalCalls + ' calls';
+  document.getElementById('stat-tokens').textContent = totalTokens.toLocaleString() + ' tokens';
+  return data.choices?.[0]?.message?.content || '';
+}
+
+// ── Review Single File ──
+async function reviewCurrent() {
+  files[activeFile].content = document.getElementById('code-input').value;
+  const file = files[activeFile];
+  if (!file.content.trim()) return;
+
+  const btn = event.target;
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Analyzing...';
+  document.getElementById('status-text').textContent = 'Reviewing ' + file.name + '...';
+
+  const issues = [];
+  const reportParts = [];
+
+  const prompts = getReviewPrompts(file);
+
+  for (let i = 0; i < prompts.length; i++) {
+    document.getElementById('progress-fill').style.width = ((i + 1) / prompts.length * 100) + '%';
+    try {
+      const result = await callMiMo(prompts[i].messages, 3000);
+      reportParts.push('## ' + prompts[i].title + '\n\n' + result);
+      const parsed = parseIssues(result);
+      issues.push(...parsed);
+    } catch (e) {
+      reportParts.push('## ' + prompts[i].title + '\n\nError: ' + e.message);
+    }
+  }
+
+  renderIssues(issues);
+  document.getElementById('report-content').innerHTML = marked.parse(reportParts.join('\n\n---\n\n'));
+  document.getElementById('stat-files').textContent = files.length + ' files';
+  document.getElementById('stat-issues').textContent = issues.length + ' issues';
+
+  // Save to history
+  history.unshift({ ts: Date.now(), file: file.name, type: reviewType, issues: issues.length, tokens: totalTokens });
+  localStorage.setItem(HIST_KEY, JSON.stringify(history.slice(0, 50)));
+
+  btn.disabled = false; btn.innerHTML = '▶ Review Current File';
+  document.getElementById('status-text').textContent = 'Ready';
+  document.getElementById('progress-fill').style.width = '0';
+}
+
+// ── Review All Files ──
+async function reviewAll() {
+  files[activeFile].content = document.getElementById('code-input').value;
+  const validFiles = files.filter(f => f.content.trim());
+  if (!validFiles.length) return;
+
+  const btn = event.target;
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Batch Review...';
+
+  const allIssues = [];
+  const allReports = [];
+  let done = 0;
+
+  for (const file of validFiles) {
+    document.getElementById('status-text').textContent = `Reviewing ${file.name} (${++done}/${validFiles.length})...`;
+    const prompts = getReviewPrompts(file);
+
+    for (let i = 0; i < prompts.length; i++) {
+      document.getElementById('progress-fill').style.width = ((done * prompts.length + i) / (validFiles.length * prompts.length) * 100) + '%';
+      try {
+        const result = await callMiMo(prompts[i].messages, 3000);
+        allReports.push(`## [${file.name}] ${prompts[i].title}\n\n${result}`);
+        allIssues.push(...parseIssues(result));
+      } catch (e) {
+        allReports.push(`## [${file.name}] ${prompts[i].title}\n\nError: ${e.message}`);
+      }
+    }
+  }
+
+  renderIssues(allIssues);
+  document.getElementById('report-content').innerHTML = marked.parse(allReports.join('\n\n---\n\n'));
+  document.getElementById('stat-files').textContent = validFiles.length + ' files';
+  document.getElementById('stat-issues').textContent = allIssues.length + ' issues';
+
+  history.unshift({ ts: Date.now(), file: validFiles.length + ' files', type: reviewType, issues: allIssues.length, tokens: totalTokens });
+  localStorage.setItem(HIST_KEY, JSON.stringify(history.slice(0, 50)));
+
+  btn.disabled = false; btn.innerHTML = '⚡ Review All Files';
+  document.getElementById('status-text').textContent = 'Ready';
+  document.getElementById('progress-fill').style.width = '0';
+}
+
+// ── Prompts ──
+function getReviewPrompts(file) {
+  const code = file.content;
+  const lang = file.lang;
+  const base = `You are an expert ${lang} code reviewer. Analyze this code and be specific with line references.`;
+
+  const types = {
+    full: [
+      { title: '🔒 Security Analysis', messages: [{ role: 'system', content: base + ' Focus ONLY on security vulnerabilities (OWASP Top 10, injection, XSS, auth issues).' }, { role: 'user', content: `Review this ${lang} code for security issues:\n\n\`\`\`${lang}\n${code}\n\`\`\`` }] },
+      { title: '⚡ Performance Analysis', messages: [{ role: 'system', content: base + ' Focus ONLY on performance: time complexity, memory usage, unnecessary allocations, N+1 queries.' }, { role: 'user', content: `Review this ${lang} code for performance issues:\n\n\`\`\`${lang}\n${code}\n\`\`\`` }] },
+      { title: '🎨 Style & Best Practices', messages: [{ role: 'system', content: base + ' Focus ONLY on code style, naming, DRY violations, error handling, and best practices.' }, { role: 'user', content: `Review this ${lang} code for style issues:\n\n\`\`\`${lang}\n${code}\n\`\`\`` }] },
+      { title: '📊 Overall Assessment', messages: [{ role: 'system', content: base + ' Provide overall quality score (0-100), summary, and top 3 improvements.' }, { role: 'user', content: `Give an overall assessment of this ${lang} code:\n\n\`\`\`${lang}\n${code}\n\`\`\`` }] },
+    ],
+    security: [
+      { title: '🔒 Security Deep Dive', messages: [{ role: 'system', content: base + ' Perform a thorough security audit. Check OWASP Top 10, input validation, auth, secrets exposure, injection vectors.' }, { role: 'user', content: `Security audit this ${lang} code:\n\n\`\`\`${lang}\n${code}\n\`\`\`` }] },
+    ],
+    performance: [
+      { title: '⚡ Performance Deep Dive', messages: [{ role: 'system', content: base + ' Analyze time/space complexity, identify bottlenecks, suggest optimizations with Big-O improvements.' }, { role: 'user', content: `Performance analysis of this ${lang} code:\n\n\`\`\`${lang}\n${code}\n\`\`\`` }] },
+    ],
+    style: [
+      { title: '🎨 Style Review', messages: [{ role: 'system', content: base + ' Review naming, structure, DRY, SOLID, error handling, and suggest refactoring.' }, { role: 'user', content: `Style review of this ${lang} code:\n\n\`\`\`${lang}\n${code}\n\`\`\`` }] },
+    ],
+  };
+
+  return types[reviewType] || types.full;
+}
+
+// ── Parse Issues ──
+function parseIssues(text) {
+  const issues = [];
+  const lines = text.split('\n');
+  let current = null;
+
+  for (const line of lines) {
+    const severityMatch = line.match(/\b(critical|warning|info|high|medium|low)\b/i);
+    const lineMatch = line.match(/line\s*(\d+)/i);
+
+    if (severityMatch && (line.includes(':') || line.includes('-') || line.includes('*'))) {
+      if (current) issues.push(current);
+      const sev = severityMatch[1].toLowerCase();
+      current = {
+        severity: sev === 'high' ? 'critical' : sev === 'medium' ? 'warning' : sev === 'low' ? 'info' : sev,
+        line: lineMatch ? lineMatch[1] : '',
+        text: line.replace(/^[*\-#>\s]+/, '').trim(),
+      };
+    } else if (current && line.trim()) {
+      current.text += ' ' + line.trim();
+    }
+  }
+  if (current) issues.push(current);
+  return issues;
+}
+
+// ── Render Issues ──
+function renderIssues(issues) {
+  const container = document.getElementById('tab-issues');
+  if (!issues.length) {
+    container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--green)">✅ No issues found!</div>';
+    return;
+  }
+
+  // Score calculation
+  const critical = issues.filter(i => i.severity === 'critical').length;
+  const warning = issues.filter(i => i.severity === 'warning').length;
+  const score = Math.max(0, 100 - critical * 15 - warning * 5 - (issues.length - critical - warning) * 2);
+  const circumference = 2 * Math.PI * 35;
+  const offset = circumference - (score / 100) * circumference;
+  const scoreColor = score >= 80 ? 'var(--green)' : score >= 60 ? 'var(--orange)' : 'var(--red)';
+
+  container.innerHTML = `
+    <div class="score-ring">
+      <svg width="80" height="80" viewBox="0 0 80 80">
+        <circle class="bg" cx="40" cy="40" r="35"/>
+        <circle class="fg" cx="40" cy="40" r="35" stroke="${scoreColor}" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"/>
+      </svg>
+    </div>
+    <div class="score-label" style="color:${scoreColor}">${score}</div>
+    <div style="text-align:center;font-size:12px;color:var(--fg3);margin:8px 0 16px">Code Quality Score</div>
+    ${issues.map(i => `
+      <div class="issue">
+        <div class="issue-header">
+          <span class="severity ${i.severity}">${i.severity}</span>
+          ${i.line ? `<span class="issue-line">Line ${i.line}</span>` : ''}
+        </div>
+        <div class="issue-text">${escapeHtml(i.text)}</div>
+      </div>
+    `).join('')}
+  `;
+}
+
+function escapeHtml(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── History ──
+function renderHistory() {
+  document.getElementById('history-list').innerHTML = history.length ? history.map(h => `
+    <div class="history-item">
+      <div class="h-title">${h.file}</div>
+      <div class="h-meta">${new Date(h.ts).toLocaleString()} · ${h.type} · ${h.issues} issues · ${h.tokens.toLocaleString()} tokens</div>
+    </div>
+  `).join('') : '<div style="padding:20px;text-align:center;color:var(--fg3)">No review history yet.</div>';
+}
+
+// ── Export ──
+function exportReport() {
+  const report = document.getElementById('report-content').textContent;
+  const blob = new Blob([report], { type: 'text/markdown' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'code-review-report.md'; a.click();
+}
+
+// ── Code textarea sync ──
+document.getElementById('code-input').addEventListener('input', () => {
+  files[activeFile].content = document.getElementById('code-input').value;
+});
+
+// Tab key support
+document.getElementById('code-input').addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); const t = e.target; t.value = t.value.substring(0, t.selectionStart) + '  ' + t.value.substring(t.selectionEnd); t.selectionStart = t.selectionEnd = t.selectionStart + 2; }
+});
+</script>
+</body>
+</html>

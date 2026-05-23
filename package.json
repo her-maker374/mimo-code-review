@@ -1,0 +1,10 @@
+{
+  "name": "mimo-code-review-agent",
+  "version": "2.0.0",
+  "description": "Production-grade AI Code Review Agent powered by MiMo API",
+  "private": true,
+  "scripts": {
+    "dev": "npx vercel dev",
+    "deploy": "npx vercel --prod"
+  }
+}
